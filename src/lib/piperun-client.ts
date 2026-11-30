@@ -102,17 +102,33 @@ async function piperunFetch<T>(
     url.searchParams.set(key, value);
   }
 
-  // Páginas buscadas em paralelo podem esbarrar no limite de requisições: tenta de novo
-  // algumas vezes com espera crescente antes de desistir.
+  // Páginas buscadas em paralelo (e os relatórios das 07:00 rodando juntos) esbarram no limite
+  // de requisições do PipeRun: tenta de novo com espera crescente, respeitando o Retry-After.
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(url, { headers: { token, Accept: "application/json" } });
     if (response.ok) return (await response.json()) as PipeRunPage<T>;
     const retryable = response.status === 429 || response.status >= 500;
-    if (!retryable || attempt >= 3) {
+    if (!retryable || attempt >= MAX_RETRIES) {
       throw new Error(`PipeRun API respondeu ${response.status} em ${path}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) ** 2));
+    const wait = retryDelayMs(attempt, response.headers.get("retry-after"));
+    await new Promise((resolve) => setTimeout(resolve, wait));
   }
+}
+
+const MAX_RETRIES = 5;
+const MAX_RETRY_DELAY_MS = 30_000;
+
+/** Espera antes da próxima tentativa: o Retry-After do PipeRun (segundos ou data HTTP) quando
+ * vier, senão 1s, 2s, 4s, 8s, 16s com um pouco de variação; nunca mais que 30s. */
+export function retryDelayMs(attempt: number, retryAfter: string | null, now = Date.now()): number {
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - now;
+    if (Number.isFinite(ms) && ms >= 0) return Math.min(ms, MAX_RETRY_DELAY_MS);
+  }
+  const base = 1000 * 2 ** attempt;
+  return Math.min(base + Math.random() * 500, MAX_RETRY_DELAY_MS);
 }
 
 /** Roda `fn` em todos os itens com no máximo `limit` chamadas simultâneas, mantendo a ordem. */
@@ -129,7 +145,7 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
   return out;
 }
 
-const PAGE_CONCURRENCY = 6;
+const PAGE_CONCURRENCY = 3;
 
 /** Pagina um endpoint: busca a 1ª página (que informa o total) e o resto em paralelo. */
 async function fetchAllPages<T>(path: string, params: Record<string, string>): Promise<T[]> {
