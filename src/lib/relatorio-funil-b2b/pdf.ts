@@ -1,34 +1,30 @@
-// HTML -> PDF (1 página A4) com Chromium do Playwright.
+// HTML -> imagens PNG (uma por página) com Chromium do Playwright. Desde 02/12/2026 o
+// relatório vai ao Slack como imagem, para dar zoom no celular; cada página é um
+// `.pagina` do template. A escala 2,5 deixa o texto nítido mesmo com zoom.
 
 import { chromium } from "playwright";
 
-const A4_ALTURA_PX = 1123; // 297 mm a 96 dpi
-const A4_LARGURA_PX = 794;
+const LARGURA_PX = 794;
+const ESCALA = 2.5;
 
-export async function htmlParaPdf(html: string): Promise<Buffer> {
-  const browser = await chromium.launch();
+export async function htmlParaPngs(html: string): Promise<Buffer[]> {
+  // RELATORIO_CHROME=1 usa o Chrome instalado na máquina (teste local sem o Chromium do Playwright).
+  const browser = await chromium.launch(
+    process.env["RELATORIO_CHROME"] ? { channel: "chrome" } : {},
+  );
   try {
     const page = await browser.newPage({
-      viewport: { width: A4_LARGURA_PX, height: A4_ALTURA_PX },
+      viewport: { width: LARGURA_PX, height: 1123 },
+      deviceScaleFactor: ESCALA,
     });
     await page.setContent(html, { waitUntil: "load" });
     // A fonte vem do Google Fonts; se estiver fora do ar o CSS cai nas fontes do sistema.
     await page.evaluate(() => document.fonts.ready).catch(() => undefined);
-    // Garante 1 página: se o conteúdo passar da altura A4, reduz a escala proporcionalmente.
-    const altura = await page.evaluate(() => document.body.scrollHeight);
-    if (altura > A4_ALTURA_PX) {
-      const zoom = (A4_ALTURA_PX - 2) / altura;
-      await page.evaluate((z) => {
-        (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom = String(z);
-      }, zoom);
-    }
-    const pdf = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: "0", right: "0", bottom: "0", left: "0" },
-      pageRanges: "1",
-    });
-    return Buffer.from(pdf);
+    const paginas = await page.locator(".pagina").all();
+    const alvos = paginas.length ? paginas : [page.locator("body")];
+    const pngs: Buffer[] = [];
+    for (const alvo of alvos) pngs.push(Buffer.from(await alvo.screenshot({ type: "png" })));
+    return pngs;
   } finally {
     await browser.close();
   }

@@ -29,6 +29,7 @@ import { FadeIn } from "@/components/hub/motion";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { downloadCsv } from "@/lib/csv-export";
+import { ThreeCReports } from "@/components/hub/ThreeCReports";
 
 export const Route = createFileRoute("/ligacoes")({
   beforeLoad: ({ context }) => {
@@ -177,10 +178,21 @@ function LigacoesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Ligações"
-        subtitle="Métricas de ligação da 3C Plus — por agente, por campanha e taxa de conexão do discador"
-        actions={<DateRangePicker value={range} onChange={setRange} />}
+        title="3C Plus"
+        subtitle="Relatórios da 3C gerados aqui mesmo, sem abrir a 3C, e o histórico de ligações"
       />
+
+      <ThreeCReports initialRange={{ from: todayDateString(), to: todayDateString() }} />
+
+      <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-6">
+        <div>
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-primary">
+            Histórico
+          </p>
+          <h2 className="text-lg text-foreground">Ligações por dia, agente e campanha</h2>
+        </div>
+        <DateRangePicker value={range} onChange={setRange} />
+      </div>
 
       {lastSyncedDay && (
         <p className="text-xs text-muted-foreground">

@@ -24,7 +24,7 @@ export const THEME_INIT_SCRIPT = `
     var stored = localStorage.getItem("${STORAGE_KEY}");
     var theme = stored === "light" || stored === "dark"
       ? stored
-      : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      : "light"; // padrão claro (02/12/2026): mais calmo e legível
     document.documentElement.classList.toggle("dark", theme === "dark");
   } catch (e) {}
 })();

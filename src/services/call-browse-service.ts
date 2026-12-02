@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
+import { requireSessionUser } from "@/lib/session";
+
 import {
   fetchCallsForDay,
   isThreeCPlusConfigured,
@@ -14,6 +16,7 @@ const CACHE_TTL_MS = 120_000;
 export const getCallsForDay = createServerFn({ method: "GET" })
   .validator((date: string) => date)
   .handler(async ({ data: date }): Promise<ThreeCPlusCall[] | null> => {
+    await requireSessionUser();
     if (!isThreeCPlusConfigured()) return null;
     const cached = cache.get(date);
     if (cached && cached.expiresAt > Date.now()) return cached.data;

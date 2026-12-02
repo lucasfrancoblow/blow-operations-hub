@@ -20,7 +20,7 @@ on:
         description: "Dia em que o relatório roda (YYYY-MM-DD). Vazio = hoje (Brasília). O período é o dia anterior (segunda: sáb + dom)."
         required: false
       dry_run:
-        description: "Só gera o PDF (sobe como artifact) e NÃO posta no Slack."
+        description: "Só gera as imagens (sobe como artifact) e NÃO posta no Slack."
         type: boolean
         default: false
       to:
@@ -73,6 +73,7 @@ jobs:
         if: steps.trava.outputs.pular != '1'
         env:
           PIPERUN_API_KEY: ${{ secrets.PIPERUN_API_KEY }}
+          THREECPLUS_API_KEY: ${{ secrets.THREECPLUS_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
@@ -83,16 +84,16 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           INPUT_TO: ${{ github.event.inputs.to }}
         run: |
-          args=(--out relatorio-funil-b2b.pdf)
+          args=(--out relatorio-funil-b2b)
           if [ -n "$INPUT_DATE" ]; then args+=(--date "$INPUT_DATE"); fi
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ -n "$INPUT_TO" ]; then args+=(--to "$INPUT_TO"); fi
           bun run scripts/relatorio-funil-b2b.ts "${args[@]}"
 
-      - name: Sobe o PDF como artifact (dry run)
+      - name: Sobe as imagens como artifact (dry run)
         if: ${{ github.event.inputs.dry_run == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: relatorio-funil-b2b
-          path: relatorio-funil-b2b.pdf
+          path: relatorio-funil-b2b-p*.png
           if-no-files-found: warn

@@ -81,7 +81,7 @@ const NAV_SECTIONS: Array<{ label: string; items: NavItem[] }> = [
     label: "Aquisição e time",
     items: [
       { title: "Campanhas", url: "/campanhas", icon: Megaphone, pageKey: "campanhas" },
-      { title: "Ligações", url: "/ligacoes", icon: Phone, pageKey: "ligacoes" },
+      { title: "3C Plus", url: "/ligacoes", icon: Phone, pageKey: "ligacoes" },
       { title: "Regras do funil", url: "/regras-funil", icon: ListChecks, pageKey: "regras-funil" },
     ],
   },

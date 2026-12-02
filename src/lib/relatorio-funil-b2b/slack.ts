@@ -1,4 +1,4 @@
-// Envio do PDF ao Slack: files.getUploadURLExternal + upload + files.completeUploadExternal.
+// Envio do relatório (imagens PNG) ao Slack: files.getUploadURLExternal + upload + files.completeUploadExternal.
 // Escopos do bot: chat:write e files:write. O bot precisa estar no canal.
 
 const SLACK_API = "https://slack.com/api";
@@ -52,29 +52,38 @@ async function resolverDestino(token: string, destino: string): Promise<string> 
   }
 }
 
-export async function enviarPdf(opcoes: {
-  pdf: Buffer;
+export interface ArquivoSlack {
+  conteudo: Buffer;
   nomeArquivo: string;
   titulo: string;
+}
+
+/** Sobe vários arquivos (ex.: as 2 páginas em PNG) e posta todos numa mensagem só. */
+export async function enviarArquivos(opcoes: {
+  arquivos: ArquivoSlack[];
   comentario: string;
   /** Outro destino (canal ou ID de usuário), para teste. Padrão: SLACK_CHANNEL_ID. */
   destino?: string;
 }): Promise<void> {
   const token = exigirEnv("SLACK_BOT_TOKEN");
   const canal = await resolverDestino(token, opcoes.destino || exigirEnv("SLACK_CHANNEL_ID"));
-  const url = await chamar(
-    "files.getUploadURLExternal",
-    token,
-    new URLSearchParams({ filename: opcoes.nomeArquivo, length: String(opcoes.pdf.byteLength) }),
-  );
-  const up = await fetch(String(url["upload_url"]), {
-    method: "POST",
-    headers: { "Content-Type": "application/pdf" },
-    body: new Uint8Array(opcoes.pdf),
-  });
-  if (!up.ok) throw new Error(`Upload do PDF para o Slack falhou: HTTP ${up.status}`);
+  const ids: Array<{ id: unknown; title: string }> = [];
+  for (const a of opcoes.arquivos) {
+    const url = await chamar(
+      "files.getUploadURLExternal",
+      token,
+      new URLSearchParams({ filename: a.nomeArquivo, length: String(a.conteudo.byteLength) }),
+    );
+    const up = await fetch(String(url["upload_url"]), {
+      method: "POST",
+      body: new Uint8Array(a.conteudo),
+    });
+    if (!up.ok)
+      throw new Error(`Upload de ${a.nomeArquivo} para o Slack falhou: HTTP ${up.status}`);
+    ids.push({ id: url["file_id"], title: a.titulo });
+  }
   await chamar("files.completeUploadExternal", token, {
-    files: [{ id: url["file_id"], title: opcoes.titulo }],
+    files: ids,
     channel_id: canal,
     initial_comment: opcoes.comentario,
   });

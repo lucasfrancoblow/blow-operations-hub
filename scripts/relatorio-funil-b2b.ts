@@ -1,12 +1,12 @@
-// Relatório diário do funil B2B Expansão -> PDF -> Slack.
+// Relatório diário do funil B2B Expansão -> 2 imagens PNG -> Slack.
 //
-// Uso: bun run scripts/relatorio-funil-b2b.ts [--date AAAA-MM-DD] [--dry-run] [--out caminho.pdf]
+// Uso: bun run scripts/relatorio-funil-b2b.ts [--date AAAA-MM-DD] [--dry-run] [--out prefixo]
 //   --date     dia em que o relatório "roda" (padrão: hoje em America/Sao_Paulo). O período é o
 //              dia anterior; na segunda-feira, sábado + domingo. Domingo não roda.
-//   --dry-run  grava o PDF e NÃO posta no Slack.
-//   --out      caminho do PDF (padrão: relatorio-funil-b2b-AAAA-MM-DD.pdf).
-//   --to       manda o PDF para outro destino (ID de usuário ou canal), para teste.
-// Variáveis: PIPERUN_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+//   --dry-run  grava as imagens e NÃO posta no Slack.
+//   --out      prefixo dos arquivos (padrão: relatorio-funil-b2b-AAAA-MM-DD → -p1.png e -p2.png).
+//   --to       manda as imagens para outro destino (ID de usuário ou canal), para teste.
+// Variáveis: PIPERUN_API_KEY, THREECPLUS_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 //   GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, SLACK_BOT_TOKEN, SLACK_CHANNEL_ID.
 
 import { writeFile } from "node:fs/promises";
@@ -18,8 +18,8 @@ import {
   tituloSlack,
 } from "@/lib/relatorio-funil-b2b/gerar";
 import { hojeSaoPaulo } from "@/lib/relatorio-funil-b2b/periodo";
-import { htmlParaPdf } from "@/lib/relatorio-funil-b2b/pdf";
-import { configuracaoSlack, enviarMensagem, enviarPdf } from "@/lib/relatorio-funil-b2b/slack";
+import { htmlParaPngs } from "@/lib/relatorio-funil-b2b/pdf";
+import { configuracaoSlack, enviarArquivos, enviarMensagem } from "@/lib/relatorio-funil-b2b/slack";
 
 const { values } = parseArgs({
   options: {
@@ -53,21 +53,26 @@ if (!resultado.ok) {
   process.exit(1);
 }
 
-const pdf = await htmlParaPdf(resultado.html);
-const saida = values.out || `relatorio-funil-b2b-${runDate}.pdf`;
-await writeFile(saida, pdf);
-console.log(`PDF gravado em ${saida} (${pdf.byteLength} bytes).`);
+const pngs = await htmlParaPngs(resultado.html);
+const prefixo = (values.out || `relatorio-funil-b2b-${runDate}`).replace(/\.(pdf|png)$/i, "");
+const NOMES = ["funil-pipe-3c", "marketing"];
+for (const [i, png] of pngs.entries()) {
+  await writeFile(`${prefixo}-p${i + 1}.png`, png);
+  console.log(`Página ${i + 1} gravada em ${prefixo}-p${i + 1}.png (${png.byteLength} bytes).`);
+}
 
 if (dryRun) {
   console.log("--dry-run: nada foi postado no Slack.");
   process.exit(0);
 }
 
-await enviarPdf({
-  pdf,
-  nomeArquivo: `funil-b2b-expansao-${resultado.periodo.to}.pdf`,
-  titulo: tituloSlack(resultado.periodo),
+await enviarArquivos({
+  arquivos: pngs.map((png, i) => ({
+    conteudo: png,
+    nomeArquivo: `funil-b2b-expansao-${resultado.periodo.to}-${i + 1}-${NOMES[i] ?? "pagina"}.png`,
+    titulo: `${tituloSlack(resultado.periodo)} · ${i + 1}/${pngs.length}`,
+  })),
   comentario: comentarioSlack(resultado.periodo),
   ...(values.to ? { destino: values.to } : {}),
 });
-console.log("PDF enviado ao Slack.");
+console.log("Imagens enviadas ao Slack.");

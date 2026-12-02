@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Download, Filter, Inbox, Radar as RadarIcon, Search, X } from "lucide-react";
+import { Download, Filter, Inbox, Search, X } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -15,12 +15,14 @@ import {
 import { DateRangePicker } from "@/components/hub/DateRangePicker";
 import { LeadDetailDialog } from "@/components/hub/LeadDetailDialog";
 import { MultiSelectFilter } from "@/components/hub/MultiSelectFilter";
-import { CHANNEL_COLORS, LeadRadar } from "@/components/hub/charts/LeadRadar";
+import { CHANNEL_COLORS } from "@/components/hub/charts/LeadRadar";
+import { LagOnTimeKpis, LagOnTimePanel } from "@/components/hub/LagOnTimePanel";
+import { LiquidFunnel } from "@/components/hub/LiquidFunnel";
 import { HourHeatmap } from "@/components/hub/charts/HourHeatmap";
 import { OriginFlow } from "@/components/hub/charts/OriginFlow";
 import { PhaseChips } from "@/components/hub/charts/PhaseChips";
 import { RankBars } from "@/components/hub/charts/RankBars";
-import { Stagger, StaggerItem } from "@/components/hub/motion";
+import { FadeIn } from "@/components/hub/motion";
 import {
   CardsSkeleton,
   EmptyState,
@@ -53,7 +55,7 @@ import {
 } from "@/lib/leads-recentes";
 import { canAccessPage } from "@/lib/page-access";
 import { cn } from "@/lib/utils";
-import { getLeadsRecentesData } from "@/services/leads-recentes-service";
+import { getLagTimeData, getLeadsRecentesData } from "@/services/leads-recentes-service";
 
 export const Route = createFileRoute("/leads-recentes")({
   beforeLoad: ({ context }) => {
@@ -137,6 +139,11 @@ function LeadsRecentesPage() {
     queryKey: ["piperun", "leads-recentes", range.from, range.to],
     queryFn: () => getLeadsRecentesData({ data: range }),
     refetchInterval: 60_000,
+  });
+  const { data: lagData, isLoading: lagLoading } = useQuery({
+    queryKey: ["piperun", "lag-time", range.from, range.to],
+    queryFn: () => getLagTimeData({ data: range }),
+    refetchInterval: 120_000,
   });
 
   const [search, setSearch] = useState("");
@@ -470,44 +477,35 @@ function LeadsRecentesPage() {
           {isLoading ? (
             <CardsSkeleton count={4} />
           ) : (
-            <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StaggerItem>
-                <StatCard label="Leads no filtro" value={kpis.total} accent="primary" />
-              </StaggerItem>
-              <StaggerItem>
-                <StatCard label="Entraram hoje" value={kpis.hoje} accent="primary" />
-              </StaggerItem>
-              <StaggerItem>
-                <StatCard
-                  label="Abertos sem contato"
-                  value={kpis.semContato}
-                  accent="warning"
-                  tone="warning"
-                />
-              </StaggerItem>
-              <StaggerItem>
-                <StatCard
-                  label={`Chegaram a SQL (${kpis.taxaSql}%)`}
-                  value={kpis.sql}
-                  accent="success"
-                  tone="success"
-                />
-              </StaggerItem>
-            </Stagger>
+            <FadeIn>
+              <LagOnTimeKpis leads={filtered} lag={lagData?.porLead ?? null} />
+            </FadeIn>
           )}
 
           {!isLoading && (
             <>
-              <SectionCard
-                title="Radar ao vivo"
-                action={
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <RadarIcon className="size-3.5 text-primary" /> clique num ponto para abrir o
-                    lead
-                  </span>
-                }
-              >
-                <LeadRadar leads={filtered} onSelect={setSelected} />
+              {lagData && (
+                <SectionCard
+                  title="Lag time e On time"
+                  action={
+                    lagData.truncado ? (
+                      <span className="text-xs text-warning">
+                        3C com muitas ligações no período: alguns leads podem aparecer sem ligação
+                      </span>
+                    ) : undefined
+                  }
+                >
+                  <LagOnTimePanel leads={filtered} lag={lagData.porLead} />
+                </SectionCard>
+              )}
+              {!lagData && !lagLoading && (
+                <p className="text-xs text-muted-foreground">
+                  Lag time indisponível para este período (3C Plus fora do ar ou período acima de 31 dias).
+                </p>
+              )}
+
+              <SectionCard title="Funil do período">
+                <LiquidFunnel leads={filtered} lag={lagData?.porLead ?? null} />
               </SectionCard>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
