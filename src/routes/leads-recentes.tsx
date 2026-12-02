@@ -12,7 +12,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { DateRangePicker } from "@/components/hub/DateRangePicker";
+import { PeriodFilter } from "@/components/hub/PeriodFilter";
 import { LeadDetailDialog } from "@/components/hub/LeadDetailDialog";
 import { MultiSelectFilter } from "@/components/hub/MultiSelectFilter";
 import { CHANNEL_COLORS } from "@/components/hub/charts/LeadRadar";
@@ -88,26 +88,6 @@ function relativeTime(createdAt: string, now: number): string {
   if (h < 24) return `há ${h} h`;
   return `há ${Math.round(h / 24)} d`;
 }
-
-function presetRange(days: number): DateRange {
-  const to = todayDateString();
-  const d = new Date(`${to}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - (days - 1));
-  return { from: d.toISOString().slice(0, 10), to };
-}
-
-const PRESETS: Array<{ label: string; range: () => DateRange }> = [
-  { label: "Hoje", range: () => defaultRadarDateRange() },
-  { label: "7 dias", range: () => presetRange(7) },
-  { label: "30 dias", range: () => presetRange(30) },
-  {
-    label: "Mês",
-    range: () => {
-      const to = todayDateString();
-      return { from: `${to.slice(0, 8)}01`, to };
-    },
-  },
-];
 
 const tooltipStyle = {
   background: "var(--color-popover)",
@@ -326,11 +306,6 @@ function LeadsRecentesPage() {
     );
   }
 
-  const isPreset = (p: (typeof PRESETS)[number]) => {
-    const r = p.range();
-    return r.from === range.from && r.to === range.to;
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -338,24 +313,7 @@ function LeadsRecentesPage() {
         subtitle="Todos os leads do PipeRun: em que fase estão e onde se inscreveram."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-full bg-muted/60 p-1">
-              {PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => setRange(p.range())}
-                  className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                    isPreset(p)
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <DateRangePicker value={range} onChange={setRange} />
+            <PeriodFilter value={range} onChange={setRange} />
             <Button
               variant="outline"
               size="sm"
@@ -500,7 +458,8 @@ function LeadsRecentesPage() {
               )}
               {!lagData && !lagLoading && (
                 <p className="text-xs text-muted-foreground">
-                  Lag time indisponível para este período (3C Plus fora do ar ou período acima de 31 dias).
+                  Lag time indisponível para este período (3C Plus fora do ar ou período acima de 31
+                  dias).
                 </p>
               )}
 

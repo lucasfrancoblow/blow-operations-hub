@@ -187,6 +187,9 @@ export interface LigacaoLinha {
   falandoSeg: number;
   modo: string | null;
   gravada: boolean;
+  /** Motivo técnico do fim da ligação (ex.: "User busy"), quando a 3C informa. */
+  causa: string | null;
+  conversao: boolean;
 }
 
 export interface ResumoLigacoes {
@@ -218,6 +221,11 @@ export function linhaDeLigacao(c: ThreeCPlusCallFull): LigacaoLinha {
     falandoSeg: falando,
     modo: typeof c["mode"] === "string" ? c["mode"] : null,
     gravada: c["recorded"] === true,
+    causa:
+      typeof c["readable_hangup_cause_text"] === "string" && c["readable_hangup_cause_text"]
+        ? (c["readable_hangup_cause_text"] as string)
+        : null,
+    conversao: c["is_conversion"] === true || c["is_conversion"] === "true",
   };
 }
 
@@ -298,3 +306,141 @@ export async function relatorioLogins(p: FiltroPeriodo): Promise<LoginLinha[]> {
       };
     });
 }
+
+// ---------- Agregações (aproveitamento, horários, campanhas, desfechos, DDD, manuais) ----------
+
+export interface LinhaAgregada {
+  chave: string;
+  total: number;
+  comAgente: number;
+  atendidas: number;
+  caixaPostal: number;
+  falhas: number;
+  falandoSeg: number;
+  conversoes: number;
+}
+
+export function agregar(
+  linhas: LigacaoLinha[],
+  chave: (l: LigacaoLinha) => string | null,
+): LinhaAgregada[] {
+  const m = new Map<string, LinhaAgregada>();
+  for (const l of linhas) {
+    const k = chave(l);
+    if (k === null) continue;
+    const a = m.get(k) ?? {
+      chave: k,
+      total: 0,
+      comAgente: 0,
+      atendidas: 0,
+      caixaPostal: 0,
+      falhas: 0,
+      falandoSeg: 0,
+      conversoes: 0,
+    };
+    a.total += 1;
+    if (l.agente) a.comAgente += 1;
+    if (l.falandoSeg > 0) a.atendidas += 1;
+    if (/caixa postal/i.test(l.status)) a.caixaPostal += 1;
+    if (/falha/i.test(l.status)) a.falhas += 1;
+    a.falandoSeg += l.falandoSeg;
+    if (l.conversao) a.conversoes += 1;
+    m.set(k, a);
+  }
+  return [...m.values()];
+}
+
+/** DDD → UF (Anatel). */
+const UF_DO_DDD: Record<string, string> = {
+  "11": "SP",
+  "12": "SP",
+  "13": "SP",
+  "14": "SP",
+  "15": "SP",
+  "16": "SP",
+  "17": "SP",
+  "18": "SP",
+  "19": "SP",
+  "21": "RJ",
+  "22": "RJ",
+  "24": "RJ",
+  "27": "ES",
+  "28": "ES",
+  "31": "MG",
+  "32": "MG",
+  "33": "MG",
+  "34": "MG",
+  "35": "MG",
+  "37": "MG",
+  "38": "MG",
+  "41": "PR",
+  "42": "PR",
+  "43": "PR",
+  "44": "PR",
+  "45": "PR",
+  "46": "PR",
+  "47": "SC",
+  "48": "SC",
+  "49": "SC",
+  "51": "RS",
+  "53": "RS",
+  "54": "RS",
+  "55": "RS",
+  "61": "DF",
+  "62": "GO",
+  "64": "GO",
+  "63": "TO",
+  "65": "MT",
+  "66": "MT",
+  "67": "MS",
+  "68": "AC",
+  "69": "RO",
+  "71": "BA",
+  "73": "BA",
+  "74": "BA",
+  "75": "BA",
+  "77": "BA",
+  "79": "SE",
+  "81": "PE",
+  "87": "PE",
+  "82": "AL",
+  "83": "PB",
+  "84": "RN",
+  "85": "CE",
+  "88": "CE",
+  "86": "PI",
+  "89": "PI",
+  "91": "PA",
+  "93": "PA",
+  "94": "PA",
+  "92": "AM",
+  "97": "AM",
+  "95": "RR",
+  "96": "AP",
+  "98": "MA",
+  "99": "MA",
+};
+
+export function dddDe(l: LigacaoLinha): string | null {
+  const ddd = l.chaveTelefone?.slice(0, 2);
+  if (!ddd) return null;
+  return `${ddd} · ${UF_DO_DDD[ddd] ?? "?"}`;
+}
+
+export const porDia = (linhas: LigacaoLinha[]) =>
+  agregar(linhas, (l) => l.data.slice(0, 10)).sort((a, b) => a.chave.localeCompare(b.chave));
+export const porHora = (linhas: LigacaoLinha[]) =>
+  agregar(linhas, (l) => `${l.data.slice(11, 13)}h`).sort((a, b) => a.chave.localeCompare(b.chave));
+export const porCampanha = (linhas: LigacaoLinha[]) =>
+  agregar(linhas, (l) => l.campanha || "Sem campanha").sort((a, b) => b.total - a.total);
+export const porDesfecho = (linhas: LigacaoLinha[]) =>
+  agregar(linhas, (l) => `${l.status}${l.causa ? ` · ${l.causa}` : ""}`).sort(
+    (a, b) => b.total - a.total,
+  );
+export const porDdd = (linhas: LigacaoLinha[]) =>
+  agregar(linhas, dddDe).sort((a, b) => b.total - a.total);
+export const manuaisPorAgente = (linhas: LigacaoLinha[]) =>
+  agregar(
+    linhas.filter((l) => l.modo === "manual"),
+    (l) => l.agente ?? "Sem agente",
+  ).sort((a, b) => b.total - a.total);

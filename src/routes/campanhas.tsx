@@ -13,7 +13,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { DateRangePicker } from "@/components/hub/DateRangePicker";
+import { PeriodFilter } from "@/components/hub/PeriodFilter";
 import { Stagger, StaggerItem } from "@/components/hub/motion";
 import {
   CardsSkeleton,
@@ -187,7 +187,7 @@ function CampanhasPage() {
       <PageHeader
         title="Campanhas"
         subtitle="Meta e Google Ads: onde o investimento vira lead."
-        actions={<DateRangePicker value={range} onChange={setRange} />}
+        actions={<PeriodFilter value={range} onChange={setRange} />}
       />
 
       {isLoading ? (

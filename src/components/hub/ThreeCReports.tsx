@@ -1,25 +1,32 @@
 // Relatórios da 3C Plus gerados no próprio hub (02/12/2026): o Diego escolhe o
 // relatório, o período e clica em "Gerar relatório" — sem abrir a 3C.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Activity,
+  CalendarClock,
   CheckCheck,
   ChevronRight,
+  Clock,
   Download,
+  Hand,
   Loader2,
   LogIn,
+  MapPin,
+  Megaphone,
   PhoneCall,
+  PhoneOff,
   Search,
   Sparkles,
+  Trophy,
   Users,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv-export";
 import { formatPhoneBR } from "@/lib/leads-recentes";
-import { DateRangePicker } from "@/components/hub/DateRangePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,7 +35,7 @@ import {
   type TipoRelatorio3C,
 } from "@/services/threecplus-reports-service";
 import type { DateRange } from "@/lib/leads-recentes";
-import type { TempoAgente } from "@/lib/threecplus-reports";
+import type { LigacaoLinha, LinhaAgregada, TempoAgente } from "@/lib/threecplus-reports";
 
 const RELATORIOS: {
   tipo: TipoRelatorio3C;
@@ -50,7 +57,108 @@ const RELATORIOS: {
     desc: "entradas e saídas dos agentes",
     icon: LogIn,
   },
+  {
+    tipo: "aproveitamento",
+    titulo: "Aproveitamento",
+    desc: "discadas x atendidas por dia",
+    icon: Activity,
+  },
+  { tipo: "horarios", titulo: "Horários", desc: "em que hora mais atendem", icon: Clock },
+  { tipo: "campanhas", titulo: "Campanhas", desc: "resultado por campanha/lista", icon: Megaphone },
+  { tipo: "desfechos", titulo: "Desfechos", desc: "caixa postal, falha e motivo", icon: PhoneOff },
+  { tipo: "ddd", titulo: "Por DDD / estado", desc: "de onde atendem mais", icon: MapPin },
+  { tipo: "manuais", titulo: "Manuais", desc: "ligações manuais por agente", icon: Hand },
+  {
+    tipo: "conversoes",
+    titulo: "Conversões",
+    desc: "ligações marcadas como conversão",
+    icon: Trophy,
+  },
 ];
+
+const TIPOS_AGREGADOS = [
+  "aproveitamento",
+  "horarios",
+  "campanhas",
+  "desfechos",
+  "ddd",
+  "manuais",
+] as const;
+const ROTULO_CHAVE: Record<(typeof TIPOS_AGREGADOS)[number], string> = {
+  aproveitamento: "Dia",
+  horarios: "Hora",
+  campanhas: "Campanha",
+  desfechos: "Desfecho · motivo",
+  ddd: "DDD · UF",
+  manuais: "Agente",
+};
+const ehAgregado = (t: string): t is (typeof TIPOS_AGREGADOS)[number] =>
+  (TIPOS_AGREGADOS as readonly string[]).includes(t);
+
+function Agregado({ linhas, rotulo, q }: { linhas: LinhaAgregada[]; rotulo: string; q: string }) {
+  const filtradas = linhas.filter((l) => !q || l.chave.toLowerCase().includes(q));
+  const max = Math.max(...filtradas.map((l) => l.total), 1);
+  if (!filtradas.length) return <Vazio />;
+  const chave = (k: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(k) ? `${k.slice(8, 10)}/${k.slice(5, 7)}` : k;
+  return (
+    <div className="max-h-[560px] overflow-auto rounded-lg border border-border">
+      <table className="w-full text-[13px]">
+        <thead className="sticky top-0 bg-muted">
+          <tr>
+            <Th>{rotulo}</Th>
+            <Th className="w-1/4 text-left"> </Th>
+            <Th>Ligações</Th>
+            <Th>Com agente</Th>
+            <Th>Atendidas</Th>
+            <Th>Taxa</Th>
+            <Th>Caixa postal</Th>
+            <Th>Falhas</Th>
+            <Th>Falando</Th>
+            <Th>Conversões</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {filtradas.map((l) => (
+            <tr key={l.chave} className="border-t border-border text-foreground">
+              <Td className="max-w-72 truncate font-semibold">{chave(l.chave)}</Td>
+              <td className="px-3">
+                <div
+                  className="flex h-2 overflow-hidden rounded bg-muted"
+                  style={{ width: `${(l.total / max) * 100}%` }}
+                >
+                  <span
+                    className="h-full bg-success"
+                    style={{ width: `${pct(l.atendidas, l.total)}%` }}
+                  />
+                  <span
+                    className="h-full bg-primary/70"
+                    style={{ width: `${pct(l.total - l.atendidas, l.total)}%` }}
+                  />
+                </div>
+              </td>
+              <Td className="font-bold">{l.total.toLocaleString("pt-BR")}</Td>
+              <Td>{l.comAgente}</Td>
+              <Td>{l.atendidas}</Td>
+              <Td
+                className={cn(
+                  "font-bold",
+                  pct(l.atendidas, l.total) >= 10 ? "text-success" : "text-muted-foreground",
+                )}
+              >
+                {pct(l.atendidas, l.total)}%
+              </Td>
+              <Td>{l.caixaPostal}</Td>
+              <Td>{l.falhas}</Td>
+              <Td>{l.falandoSeg ? hms(l.falandoSeg) : "—"}</Td>
+              <Td>{l.conversoes || "—"}</Td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 const CORES = {
   ocioso: "#c9d6cc",
@@ -272,6 +380,9 @@ function Resultado({
       </div>
     );
   }
+  if (ehAgregado(r.tipo)) {
+    return <Agregado linhas={r.linhas as LinhaAgregada[]} rotulo={ROTULO_CHAVE[r.tipo]} q={q} />;
+  }
   if (r.tipo === "qualificacoes") {
     const agentes = [...new Set(r.linhas.flatMap((l) => Object.keys(l.porAgente)))].sort();
     const max = Math.max(...r.linhas.map((l) => l.total), 1);
@@ -311,6 +422,7 @@ function Resultado({
       </div>
     );
   }
+  if (r.tipo !== "ligacoes" && r.tipo !== "conversoes") return null;
   const linhas = r.linhas.filter(
     (l) =>
       (!soAtendidas || l.falandoSeg > 0) &&
@@ -431,6 +543,21 @@ function exportar(r: Relatorio3C, range: DateRange) {
         duracao: hms(l.duracaoSeg),
       })),
     );
+  else if (ehAgregado(r.tipo))
+    downloadCsv(
+      nome,
+      (r.linhas as LinhaAgregada[]).map((l) => ({
+        [ROTULO_CHAVE[r.tipo as (typeof TIPOS_AGREGADOS)[number]]]: l.chave,
+        ligacoes: l.total,
+        com_agente: l.comAgente,
+        atendidas: l.atendidas,
+        taxa_atendimento: `${pct(l.atendidas, l.total)}%`,
+        caixa_postal: l.caixaPostal,
+        falhas: l.falhas,
+        falando: hms(l.falandoSeg),
+        conversoes: l.conversoes,
+      })),
+    );
   else if (r.tipo === "qualificacoes")
     downloadCsv(
       nome,
@@ -439,7 +566,7 @@ function exportar(r: Relatorio3C, range: DateRange) {
   else
     downloadCsv(
       nome,
-      r.linhas.map((l) => ({
+      (r.linhas as LigacaoLinha[]).map((l) => ({
         numero: l.numero,
         data: l.data,
         campanha: l.campanha,
@@ -451,10 +578,15 @@ function exportar(r: Relatorio3C, range: DateRange) {
     );
 }
 
-export function ThreeCReports({ initialRange }: { initialRange: DateRange }) {
+/** `range` vem do filtro de período da página: trocar o período atualiza o relatório aberto. */
+export function ThreeCReports({ range }: { range: DateRange }) {
   const [tipo, setTipo] = useState<TipoRelatorio3C>("agentes");
-  const [range, setRange] = useState<DateRange>(initialRange);
   const [pedido, setPedido] = useState<{ tipo: TipoRelatorio3C; range: DateRange } | null>(null);
+  useEffect(() => {
+    setPedido((p) =>
+      p && (p.range.from !== range.from || p.range.to !== range.to) ? { ...p, range } : p,
+    );
+  }, [range]);
   const [busca, setBusca] = useState("");
   const [soAtendidas, setSoAtendidas] = useState(false);
 
@@ -477,7 +609,7 @@ export function ThreeCReports({ initialRange }: { initialRange: DateRange }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-6">
         {RELATORIOS.map((r) => (
           <button
             key={r.tipo}
@@ -513,7 +645,12 @@ export function ThreeCReports({ initialRange }: { initialRange: DateRange }) {
             </p>
             <p className="text-lg font-extrabold text-foreground">{titulo}</p>
           </div>
-          <DateRangePicker value={range} onChange={setRange} />
+          <span className="flex h-9 items-center gap-1.5 rounded-md bg-muted px-3 text-xs font-semibold text-muted-foreground">
+            <CalendarClock className="size-3.5" />
+            {range.from === range.to
+              ? range.from.split("-").reverse().join("/")
+              : `${range.from.split("-").reverse().join("/")} → ${range.to.split("-").reverse().join("/")}`}
+          </span>
           {(pedido?.tipo ?? tipo) !== "agentes" && (
             <div className="relative w-56">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

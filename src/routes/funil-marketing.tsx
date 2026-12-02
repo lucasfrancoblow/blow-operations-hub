@@ -18,6 +18,7 @@ import {
 } from "@/lib/leads-recentes";
 import { canAccessPage } from "@/lib/page-access";
 import { DateRangePicker } from "@/components/hub/DateRangePicker";
+import { PeriodFilter } from "@/components/hub/PeriodFilter";
 import { EmptyState, PageHeader, SectionCard, StatCard } from "@/components/hub/primitives";
 import { FadeIn, Stagger, StaggerItem } from "@/components/hub/motion";
 import { FunnelChart, type FunnelStage } from "@/components/hub/FunnelChart";
@@ -635,7 +636,7 @@ function FunilMarketingPage() {
         subtitle="Indicadores semanais por canal — mesmo formato da planilha 'Indicadores Expansão', agora automático"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <DateRangePicker value={range} onChange={handleGlobalRangeChange} />
+            <PeriodFilter value={range} onChange={handleGlobalRangeChange} />
             <Button variant="outline" size="sm" disabled={!table} onClick={exportCsv}>
               <Download className="h-4 w-4" /> Exportar CSV
             </Button>
