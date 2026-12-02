@@ -66,7 +66,15 @@ export async function enviarArquivos(opcoes: {
   destino?: string;
 }): Promise<void> {
   const token = exigirEnv("SLACK_BOT_TOKEN");
-  const canal = await resolverDestino(token, opcoes.destino || exigirEnv("SLACK_CHANNEL_ID"));
+  let canal = await resolverDestino(token, opcoes.destino || exigirEnv("SLACK_CHANNEL_ID"));
+  let comentario: string | undefined = opcoes.comentario;
+  // Sem im:write, o upload não aceita ID de usuário (invalid_arguments). O chat.postMessage
+  // aceita e devolve o ID da conversa da DM (D…): manda o texto antes e sobe as imagens lá.
+  if (/^U[A-Z0-9]+$/.test(canal)) {
+    const r = await chamar("chat.postMessage", token, { channel: canal, text: opcoes.comentario });
+    canal = String(r["channel"]);
+    comentario = undefined;
+  }
   const ids: Array<{ id: unknown; title: string }> = [];
   for (const a of opcoes.arquivos) {
     const url = await chamar(
@@ -85,7 +93,7 @@ export async function enviarArquivos(opcoes: {
   await chamar("files.completeUploadExternal", token, {
     files: ids,
     channel_id: canal,
-    initial_comment: opcoes.comentario,
+    ...(comentario ? { initial_comment: comentario } : {}),
   });
 }
 
